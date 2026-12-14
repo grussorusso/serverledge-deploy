@@ -46,14 +46,6 @@
     - role: etcd
       wipe_etcd: true
 
-- name: Deploy MinIO on one of the Cloud machines
-  hosts: cloud[0]
-  tasks:
-    - ansible.builtin.shell: 'docker run -d -p 9000:9000 -p 9001:9001 -e "MINIO_ROOT_USER=minio" -e "MINIO_ROOT_PASSWORD=minio123" quay.io/minio/minio server /data --console-address ":9001"'
-      become: yes
-      ignore_errors: true
-
-
 - name: Install ServerlEdge at the Edge
   hosts: edge
   vars:
@@ -102,47 +94,6 @@
     - include_role: 
         name: prometheus_pushgateway
       when: deploy_prometheus
-
-
-- name: Install ILP Solver in one of the Edge nodes
-  hosts: edge[0]
-
-  tasks:
-    - ansible.builtin.apt:
-        name: glpk-utils
-        state: present
-    - ansible.builtin.apt:
-        name: python3-pulp
-        state: present
-    - ansible.builtin.apt:
-        name: python3-numpy
-        state: present
-
-    - ansible.builtin.file:
-        path: "/root/solver"
-        state: directory
-        mode: '0755'
-
-    - ansible.posix.synchronize:
-        src: /home/gabriele/Dev/workflow-offloading/
-        dest: /root/solver/
-        rsync_opts:
-          - "--exclude=env"
-
-    - name: copy systemd unit file
-      become: yes 
-      copy:
-        src: "/root/solver/solver.service"
-        dest: "/etc/systemd/system/"
-        remote_src: True
-
-    - name: enable and start systemd service
-      become: yes 
-      systemd:
-        daemon_reload: yes
-        state: restarted
-        name: "solver.service"
-        enabled: yes
 
 
 - name: Install serverledge-cli on the client host
