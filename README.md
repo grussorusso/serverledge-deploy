@@ -36,7 +36,8 @@ ansible.cfg, Makefile, requirements.yml (pinned: geerlingguy.docker, community.d
 inventories/example/   documented example (groups and the runner-mode variables)
 inventories/local/     the local test VM
 playbooks/
-  provision.yml   host tuning, Docker, runtime images, etcd, fingerprint (rare, idempotent)
+  provision.yml   host tuning, Docker, runtime images, etcd, controller access, fingerprint (rare, idempotent)
+  controller.yml  SSH access from the `controller` group to every host (imported by provision.yml)
   deploy.yml      Serverledge on the nodes; optional load balancer and monitoring; fingerprint
   site.yml        provision + deploy
   facts.yml       compare every host with its fingerprint; changes nothing
@@ -52,6 +53,7 @@ scripts/          build-serverledge.sh (controller build), local-vm.sh, test-vm.
 | `nodes` | Serverledge nodes | Docker, pinned runtime images, etcd binaries, Serverledge |
 | `etcd` | etcd server(s) | an etcd service (the first one is the nodes' etcd endpoint) |
 | `loadgen` | load-generator hosts | host tuning and fingerprint only |
+| `controller` | optional: where an experiment runner runs | its own SSH key, authorized on every host; every host's key in its `known_hosts` (`playbooks/controller.yml`) |
 | `lb`, `monitoring` | optional | load balancer; Prometheus + Pushgateway |
 
 Every host gets `host_tuning` and the fingerprint.

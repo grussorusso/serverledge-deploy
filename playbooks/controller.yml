@@ -1,0 +1,53 @@
+---
+# Experiment controllers (optional group `controller`): a host that runs an experiment runner and reaches the
+# other hosts over SSH. Each controller gets its own key, authorized on every host of the inventory (itself
+# included), and every host's ED25519 key in its known_hosts under the host's `ansible_host` address and port 22,
+# so the runner needs no trust-on-first-use. Does nothing without a `controller` group.
+#   ansible-playbook [-i INVENTORY] playbooks/controller.yml
+
+- name: Controller key
+  hosts: controller
+  tasks:
+    - name: SSH directory
+      ansible.builtin.file:
+        path: "{{ ansible_facts.user_dir }}/.ssh"
+        state: directory
+        mode: "0700"
+
+    - name: Generate the controller's key
+      ansible.builtin.command:
+        argv: [ssh-keygen, -q, -t, ed25519, -N, "", -C, "controller@{{ inventory_hostname }}",
+               -f, "{{ ansible_facts.user_dir }}/.ssh/id_ed25519"]
+        creates: "{{ ansible_facts.user_dir }}/.ssh/id_ed25519"
+
+    - name: Read the controller's public key
+      ansible.builtin.slurp:
+        src: "{{ ansible_facts.user_dir }}/.ssh/id_ed25519.pub"
+      register: controller_pubkey
+
+- name: Authorize the controllers; read the host keys
+  hosts: all
+  tasks:
+    - name: Authorize each controller's key
+      ansible.posix.authorized_key:
+        user: "{{ ansible_facts.user_id }}"
+        key: "{{ hostvars[item].controller_pubkey.content | b64decode | trim }}"
+      loop: "{{ groups.get('controller', []) }}"
+
+    - name: Read the host key
+      ansible.builtin.slurp:
+        src: /etc/ssh/ssh_host_ed25519_key.pub
+      register: controller_hostkey
+      when: groups.get('controller', []) | length > 0
+
+- name: Known hosts on the controllers
+  hosts: controller
+  tasks:
+    - name: Record every host's key
+      ansible.builtin.known_hosts:
+        path: "{{ ansible_facts.user_dir }}/.ssh/known_hosts"
+        name: "{{ hostvars[item].ansible_host | default(item) }}"
+        key: >-
+          {{ hostvars[item].ansible_host | default(item) }}
+          {{ (hostvars[item].controller_hostkey.content | b64decode).split()[:2] | join(' ') }}
+      loop: "{{ groups['all'] }}"

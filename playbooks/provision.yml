@@ -21,6 +21,9 @@
   roles:
     - etcd
 
+- name: Experiment controllers (optional `controller` group)
+  ansible.builtin.import_playbook: controller.yml
+
 - name: Fingerprint
   hosts: all
   roles:
