@@ -118,7 +118,7 @@ def live(images: list[str]) -> dict:
         "etcd": etcd.splitlines()[0].split()[-1] if etcd else None,
         "serverledge": _serverledge(),
         "images": _images(images),
-        "units": {u: _unit_state(u) for u in ("serverledge", "etcd", "docker")},
+        "units": {u: _unit_state(u) for u in ("serverledge", "etcd", "docker", "apt-daily.timer", "apt-daily-upgrade.timer")},
     }
 
 

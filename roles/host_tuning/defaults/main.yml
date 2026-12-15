@@ -8,6 +8,10 @@ host_tuning_swap_off: true
 # Time synchronization: chrony (installed and enabled) or null (left alone). Client and server timestamps of a
 # run are compared, so the clocks must agree.
 host_tuning_time_sync: chrony
+# Debian/Ubuntu: no automatic package-list updates or upgrades (apt periodic settings off, apt-daily timers
+# stopped and disabled). An upgrade in the middle of a campaign changes the measured system (kernel, Docker) and adds
+# background load.
+host_tuning_auto_updates_off: true
 # Docker daemon options (/etc/docker/daemon.json) on hosts with Docker; {} leaves the file alone.
 host_tuning_docker_daemon:
   log-driver: local

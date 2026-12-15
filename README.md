@@ -82,6 +82,7 @@ elsewhere.
 | `host_tuning_cpu_governor` | `performance` | Applied at boot where cpufreq exists |
 | `host_tuning_swap_off` | `true` | |
 | `host_tuning_time_sync` | `chrony` | Client and server timestamps are compared |
+| `host_tuning_auto_updates_off` | `true` | Debian/Ubuntu: apt periodic updates and upgrades off, apt-daily timers disabled |
 | `host_tuning_docker_daemon` | `local` log driver, 10 MB | `/etc/docker/daemon.json` |
 | `testbed_docker_users` | `[ansible_user]` | Users added to the `docker` group |
 
@@ -108,7 +109,8 @@ difference. The file:
   "etcd": "3.5.16",
   "serverledge": {"commit": "8e7f796…", "go": "go1.26…", "sha256": {"serverledge": "…", "serverledge-cli": "…", "serverledge-lb": "…"}},
   "images": {"grussorusso/serverledge-python314": "sha256:…"},
-  "units": {"serverledge": "not-found", "etcd": "not-found", "docker": "enabled"}
+  "units": {"serverledge": "not-found", "etcd": "not-found", "docker": "enabled", "apt-daily.timer": "disabled",
+           "apt-daily-upgrade.timer": "disabled"}
  }
 }
 ```
