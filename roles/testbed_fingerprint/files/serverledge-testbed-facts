@@ -22,7 +22,7 @@ import subprocess
 import sys
 
 PATH = "/etc/serverledge-testbed.json"
-SCHEMA = 1
+SCHEMA = 2  # 2: cpu_topology; memory in whole GiB (MemTotal drifts by a few kB between boots)
 SERVERLEDGE_DIR = "/opt/serverledge/current"
 BINARIES = ("serverledge", "serverledge-cli", "serverledge-lb")
 IMAGES = "/opt/serverledge/runtime-images.json"  # written by the serverledge role
@@ -69,6 +69,32 @@ def _sysfs_set(pattern: str) -> list[str] | None:
     return sorted(values) or None
 
 
+def _cpu_topology() -> dict:
+    """Sockets, cores and threads as the guest sees them, plus the sibling groups (CPUs sharing a core)."""
+    siblings = sorted(_sysfs_set("/sys/devices/system/cpu/cpu[0-9]*/topology/thread_siblings_list") or [],
+                      key=lambda g: int(g.split(",")[0].split("-")[0]))
+    sockets = _sysfs_set("/sys/devices/system/cpu/cpu[0-9]*/topology/physical_package_id") or []
+    return {
+        "sockets": len(sockets),
+        "cores": len(siblings),
+        "threads_per_core": max((_ncpus(g) for g in siblings), default=None),
+        "siblings": siblings,
+    }
+
+
+def _ncpus(cpulist: str) -> int:
+    """Number of CPUs in a kernel CPU list such as "0-1" or "0,5"."""
+    n = 0
+    for part in cpulist.split(","):
+        lo, _, hi = part.partition("-")
+        n += int(hi or lo) - int(lo) + 1
+    return n
+
+
+def _gib(kb: str) -> int:
+    return round(int(kb.split()[0]) / 2**20)
+
+
 def _unit_state(unit: str) -> str:
     # is-enabled prints its state and exits non-zero for disabled/not-found units: keep the text either way.
     p = subprocess.run(["systemctl", "is-enabled", unit], capture_output=True, text=True)
@@ -108,8 +134,9 @@ def live(images: list[str]) -> dict:
         "virtualization": _run("systemd-detect-virt") or "none",
         "cpu_model": cpu.get("model name"),
         "cpus": os.cpu_count(),
-        "mem_total_kb": int(mem.get("MemTotal", "0 kB").split()[0]),
-        "swap_total_kb": int(mem.get("SwapTotal", "0 kB").split()[0]),
+        "cpu_topology": _cpu_topology(),
+        "mem_total_gib": _gib(mem.get("MemTotal", "0 kB")),
+        "swap_total_gib": _gib(mem.get("SwapTotal", "0 kB")),
         "cpu_governor": _sysfs_set("/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"),
         "cpu_epp": _sysfs_set("/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference"),
         "clocksource": _read("/sys/devices/system/clocksource/clocksource0/current_clocksource"),

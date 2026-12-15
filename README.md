@@ -99,12 +99,13 @@ difference. The file:
 
 ```json
 {
- "schema": 1,
+ "schema": 2,
  "host": "edge1",
  "deploy": {"repo": "serverledge-deploy", "commit": "…", "dirty": false},
  "live": {
   "os": "Ubuntu 24.04.5 LTS", "kernel": "6.8.0-155-generic", "virtualization": "kvm", "cpu_model": "…", "cpus": 4,
-  "mem_total_kb": 4009112, "swap_total_kb": 0, "cpu_governor": null, "cpu_epp": null, "clocksource": "kvm-clock",
+  "cpu_topology": {"sockets": 1, "cores": 2, "threads_per_core": 2, "siblings": ["0-1", "2-3"]},
+  "mem_total_gib": 4, "swap_total_gib": 0, "cpu_governor": null, "cpu_epp": null, "clocksource": "kvm-clock",
   "docker": "29.10.2", "docker_daemon": {"log-driver": "local", "log-opts": {"max-size": "10m"}},
   "etcd": "3.5.16",
   "serverledge": {"commit": "8e7f796…", "go": "go1.26…", "sha256": {"serverledge": "…", "serverledge-cli": "…", "serverledge-lb": "…"}},
