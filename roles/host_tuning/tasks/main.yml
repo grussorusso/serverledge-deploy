@@ -46,10 +46,14 @@
   when: host_tuning_time_sync == 'chrony'
   become: true
   block:
+    # Refresh the package lists first: a host that gets no Docker (e.g. a load generator) may still have the stale
+    # lists of its cloud image, whose package versions are gone from the mirror.
     - name: Install chrony
-      ansible.builtin.package:
+      ansible.builtin.apt:
         name: chrony
         state: present
+        update_cache: true
+        cache_valid_time: 3600
 
     - name: Enable chrony
       ansible.builtin.systemd_service:
