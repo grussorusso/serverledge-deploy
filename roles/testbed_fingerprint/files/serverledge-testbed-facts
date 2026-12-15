@@ -1,0 +1,190 @@
+#!/usr/bin/env python3
+"""Testbed fingerprint of this host: what a measurement depends on, read live.
+
+    serverledge-testbed-facts                  print the live values (and informational ones) as JSON
+    serverledge-testbed-facts --write ...      write /etc/serverledge-testbed.json if anything changed
+    serverledge-testbed-facts --check          compare the live values with the file; exit 3 on a mismatch
+
+The file holds "live" (compared by --check), "deploy" (the serverledge-deploy commit that provisioned the host)
+and "host". Informational values (load, clock sync) are printed but never written or compared. Run it as root, or
+as a user in the docker group, so it can read Docker.
+"""
+
+from __future__ import annotations
+
+import argparse
+import glob
+import hashlib
+import json
+import os
+import socket
+import subprocess
+import sys
+
+PATH = "/etc/serverledge-testbed.json"
+SCHEMA = 1
+SERVERLEDGE_DIR = "/opt/serverledge/current"
+BINARIES = ("serverledge", "serverledge-cli", "serverledge-lb")
+IMAGES = "/opt/serverledge/runtime-images.json"  # written by the serverledge role
+
+
+def _run(*argv: str) -> str | None:
+    try:
+        p = subprocess.run(argv, capture_output=True, text=True, timeout=20)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return p.stdout.strip() if p.returncode == 0 else None
+
+
+def _read(path: str) -> str | None:
+    try:
+        with open(path) as f:
+            return f.read().strip()
+    except OSError:
+        return None
+
+
+def _kv(path: str, sep: str) -> dict[str, str]:
+    out = {}
+    for line in (_read(path) or "").splitlines():
+        k, s, v = line.partition(sep)
+        if s:
+            out.setdefault(k.strip(), v.strip())
+    return out
+
+
+def _sha256(path: str) -> str | None:
+    try:
+        h = hashlib.sha256()
+        with open(path, "rb") as f:
+            for chunk in iter(lambda: f.read(1 << 20), b""):
+                h.update(chunk)
+        return h.hexdigest()
+    except OSError:
+        return None
+
+
+def _sysfs_set(pattern: str) -> list[str] | None:
+    values = {v for v in (_read(p) for p in glob.glob(pattern)) if v}
+    return sorted(values) or None
+
+
+def _unit_state(unit: str) -> str:
+    # is-enabled prints its state and exits non-zero for disabled/not-found units: keep the text either way.
+    p = subprocess.run(["systemctl", "is-enabled", unit], capture_output=True, text=True)
+    return p.stdout.strip() or "not-found"
+
+
+def _serverledge() -> dict | None:
+    if not os.path.isdir(SERVERLEDGE_DIR):
+        return None
+    build = json.loads(_read(os.path.join(SERVERLEDGE_DIR, "build.json")) or "{}")
+    return {
+        "commit": build.get("commit"),
+        "go": build.get("go"),
+        "sha256": {b: _sha256(os.path.join(SERVERLEDGE_DIR, b)) for b in BINARIES},
+    }
+
+
+def pinned_images() -> list[str]:
+    """Runtime images the serverledge role pinned on this host (none if it did not run)."""
+    text = _read(IMAGES)
+    return [i["name"] for i in json.loads(text)] if text else []
+
+
+def _images(names: list[str]) -> dict[str, str | None]:
+    return {n: _run("docker", "image", "inspect", "-f", "{{.Id}}", f"{n}:latest") for n in sorted(names)}
+
+
+def live(images: list[str]) -> dict:
+    mem = _kv("/proc/meminfo", ":")
+    cpu = _kv("/proc/cpuinfo", ":")
+    osr = _kv("/etc/os-release", "=")
+    etcd = _run("etcd", "--version")
+    daemon = _read("/etc/docker/daemon.json")
+    return {
+        "os": osr.get("PRETTY_NAME", "").strip('"') or None,
+        "kernel": os.uname().release,
+        "virtualization": _run("systemd-detect-virt") or "none",
+        "cpu_model": cpu.get("model name"),
+        "cpus": os.cpu_count(),
+        "mem_total_kb": int(mem.get("MemTotal", "0 kB").split()[0]),
+        "swap_total_kb": int(mem.get("SwapTotal", "0 kB").split()[0]),
+        "cpu_governor": _sysfs_set("/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"),
+        "cpu_epp": _sysfs_set("/sys/devices/system/cpu/cpu*/cpufreq/energy_performance_preference"),
+        "clocksource": _read("/sys/devices/system/clocksource/clocksource0/current_clocksource"),
+        "docker": _run("docker", "version", "--format", "{{.Server.Version}}"),
+        "docker_daemon": json.loads(daemon) if daemon else None,
+        "etcd": etcd.splitlines()[0].split()[-1] if etcd else None,
+        "serverledge": _serverledge(),
+        "images": _images(images),
+        "units": {u: _unit_state(u) for u in ("serverledge", "etcd", "docker")},
+    }
+
+
+def info() -> dict:
+    return {
+        "loadavg": (_read("/proc/loadavg") or "").split()[:3],
+        "ntp_synchronized": _run("timedatectl", "show", "-p", "NTPSynchronized", "--value"),
+        "chrony": _run("chronyc", "-c", "tracking"),
+    }
+
+
+def diff(a, b, prefix: str = "") -> dict[str, list]:
+    """Leaves that differ between two nested dicts: path -> [recorded, live]."""
+    if isinstance(a, dict) and isinstance(b, dict):
+        out = {}
+        for k in sorted(set(a) | set(b)):
+            out |= diff(a.get(k), b.get(k), f"{prefix}{k}.")
+        return out
+    return {} if a == b else {prefix.rstrip("."): [a, b]}
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--write", action="store_true", help="write the fingerprint file if anything changed")
+    mode.add_argument("--check", action="store_true", help="compare live values with the fingerprint file")
+    ap.add_argument("--file", default=PATH)
+    ap.add_argument("--image", action="append", default=[],
+                    help=f"runtime image to record (default: those listed in {IMAGES})")
+    ap.add_argument("--deploy", default="{}", help="JSON describing the deployment (with --write)")
+    a = ap.parse_args()
+    images = a.image or pinned_images()
+
+    if a.check:
+        text = _read(a.file)
+        if text is None:
+            print(json.dumps({"error": f"{a.file} not found"}))
+            return 2
+        recorded = json.loads(text)
+        d = diff(recorded.get("live"), live(list((recorded.get("live") or {}).get("images") or {})))
+        print(json.dumps({"ok": not d, "file": a.file, "differences": d}, indent=1))
+        return 3 if d else 0
+
+    if a.write:
+        new = {
+            "schema": SCHEMA,
+            "host": socket.gethostname(),
+            "deploy": json.loads(a.deploy),
+            "live": live(images),
+        }
+        old = _read(a.file)
+        if old is not None and json.loads(old) == new:
+            print("unchanged")
+            return 0
+        tmp = a.file + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump(new, f, indent=1, sort_keys=True)
+            f.write("\n")
+        os.chmod(tmp, 0o644)
+        os.replace(tmp, a.file)
+        print("changed")
+        return 0
+
+    print(json.dumps({"live": live(images), "info": info()}, indent=1))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

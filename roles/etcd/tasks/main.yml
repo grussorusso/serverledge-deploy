@@ -1,41 +1,92 @@
 ---
-- name: Create remote directory
+- name: Check the variables
+  ansible.builtin.assert:
+    that:
+      - etcd_service in ['enabled', 'installed']
+      - etcd_version in etcd_sha256
+    fail_msg: "etcd_service must be enabled or installed, and etcd_sha256 must list version {{ etcd_version }}"
+    quiet: true
+
+- name: Install directory
   ansible.builtin.file:
-    path: "{{ etcd_dir }}"
+    path: "{{ etcd_install_dir }}"
     state: directory
-    mode: '0755'
+    mode: "0755"
+  become: true
 
-- name: Extract binaries
+- name: Download the release
+  ansible.builtin.get_url:
+    url: "{{ etcd_release_url }}"
+    dest: "{{ etcd_install_dir }}/etcd-v{{ etcd_version }}-linux-amd64.tar.gz"
+    checksum: "sha256:{{ etcd_sha256[etcd_version] }}"
+    mode: "0644"
+  become: true
+
+- name: Unpack the release
   ansible.builtin.unarchive:
-    src: "{{ etcd_release_url }}"
-    remote_src: yes
-    dest: "{{ etcd_dir }}"
-  register: extract
+    src: "{{ etcd_install_dir }}/etcd-v{{ etcd_version }}-linux-amd64.tar.gz"
+    dest: "{{ etcd_install_dir }}"
+    remote_src: true
+    creates: "{{ etcd_install_dir }}/etcd-v{{ etcd_version }}-linux-amd64/etcd"
+  become: true
+  notify: Restart etcd
 
-- name: Copy etcdctl binary
-  ansible.builtin.copy:
-    src: "etcd/etcd-{{ etcd_version }}-linux-amd64/etcdctl"
-    remote_src: yes
-    dest: "/usr/local/bin/"
-    mode: '0755'
-  become: yes
+- name: Link the binaries into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ etcd_install_dir }}/etcd-v{{ etcd_version }}-linux-amd64/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+    force: true
+  loop: [etcd, etcdctl, etcdutl]
+  become: true
 
-- name: Install systemd service
-  ansible.builtin.template:
-    src: etcd.service.j2
-    dest: "/etc/systemd/system/myetcd.service"
-    owner: root
-    group: root
-  become: yes
-  register: systemdservice
+- name: Service
+  when: etcd_service == 'enabled'
+  become: true
+  block:
+    - name: Data directory
+      ansible.builtin.file:
+        path: "{{ etcd_data_dir }}"
+        state: directory
+        mode: "0700"
 
-- name: Start etcd service
-  ansible.builtin.systemd:
-    name: myetcd
-    state: restarted
-    daemon_reload: yes
-  become: yes
+    - name: Unit file
+      ansible.builtin.template:
+        src: etcd.service.j2
+        dest: /etc/systemd/system/etcd.service
+        mode: "0644"
+      notify: Restart etcd
 
-- name: Wipe data
-  ansible.builtin.shell: ETCDCTL_API=3 etcdctl del "" --from-key=true
-  when: wipe_etcd
+    - name: Enable and start etcd
+      ansible.builtin.systemd_service:
+        name: etcd
+        enabled: true
+        state: started
+        daemon_reload: true
+
+- name: No service
+  when: etcd_service == 'installed'
+  become: true
+  block:
+    - name: Check for the unit
+      ansible.builtin.stat:
+        path: /etc/systemd/system/etcd.service
+      register: etcd_unit
+
+    - name: Stop and disable etcd
+      ansible.builtin.systemd_service:
+        name: etcd
+        enabled: false
+        state: stopped
+      when: etcd_unit.stat.exists
+
+    - name: Remove the unit
+      ansible.builtin.file:
+        path: /etc/systemd/system/etcd.service
+        state: absent
+      when: etcd_unit.stat.exists
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: etcd_unit.stat.exists

@@ -1,0 +1,38 @@
+---
+- name: Python requests (for community.docker)
+  ansible.builtin.package:
+    name: python3-requests
+    state: present
+  become: true
+
+- name: Directory
+  ansible.builtin.file:
+    path: "{{ monitoring_dir }}"
+    state: directory
+    mode: "0755"
+  become: true
+
+- name: Prometheus configuration
+  ansible.builtin.template:
+    src: prometheus.yml.j2
+    dest: "{{ monitoring_dir }}/prometheus.yml"
+    mode: "0644"
+  become: true
+  notify: Restart prometheus
+
+- name: Pushgateway
+  community.docker.docker_container:
+    name: pushgateway
+    image: "{{ monitoring_pushgateway_image }}"
+    restart_policy: unless-stopped
+    published_ports: ["{{ monitoring_pushgateway_port }}:9091"]
+  become: true
+
+- name: Prometheus
+  community.docker.docker_container:
+    name: prometheus
+    image: "{{ monitoring_prometheus_image }}"
+    restart_policy: unless-stopped
+    published_ports: ["{{ monitoring_prometheus_port }}:9090"]
+    volumes: ["{{ monitoring_dir }}/prometheus.yml:/etc/prometheus/prometheus.yml:ro"]
+  become: true

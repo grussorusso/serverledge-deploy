@@ -1,5 +1,21 @@
 ---
-etcd_dir: "{{ ansible_env.HOME }}/etcd"
-etcd_version: v3.5.16
-etcd_release_url: https://github.com/etcd-io/etcd/releases/download/{{ etcd_version }}/etcd-{{ etcd_version }}-linux-amd64.tar.gz
-wipe_etcd: false
+etcd_version: 3.5.16
+# SHA-256 of etcd-v<version>-linux-amd64.tar.gz (from the release's SHA256SUMS). Add a line to use another version.
+etcd_sha256:
+  3.5.16: b414b27a5ad05f7cb01395c447c85d3227e3fb1c176e51757a283b817f645ccc
+  3.6.17: 5c6365e03d0c81f605458f3f9a115f6daaebca08d1fb42d3ab0f1a38fd30909c
+etcd_release_url: # yamllint disable-line rule:line-length
+  "https://github.com/etcd-io/etcd/releases/download/v{{ etcd_version }}/etcd-v{{ etcd_version }}-linux-amd64.tar.gz"
+etcd_install_dir: /opt/etcd
+
+# enabled (default on the etcd group): a running etcd service (unit `etcd`). installed (default elsewhere):
+# binaries only, no service (an experiment runner starts its own etcd for every run).
+etcd_service: "{{ 'enabled' if inventory_hostname in groups.get('etcd', []) else 'installed' }}"
+etcd_name: "{{ inventory_hostname }}"
+etcd_data_dir: /var/lib/etcd
+etcd_client_port: 2379
+etcd_peer_port: 2380
+etcd_listen_address: 0.0.0.0
+etcd_advertise_address: "{{ ansible_facts.default_ipv4.address }}"
+# Serverledge stores function code in etcd: the aes function (6.4 MB) exceeds etcd's 1.5 MiB default.
+etcd_max_request_bytes: 10485760

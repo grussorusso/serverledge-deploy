@@ -1,0 +1,8 @@
+---
+# What the faas-loss-model runner needs: binaries installed, no running services (it starts a fresh etcd and
+# Serverledge node for every run). For a long-running deployment use `enabled` for both and set
+# serverledge_config.
+serverledge_repo: https://github.com/serverledge-faas/serverledge.git
+serverledge_ref: main            # pin a commit for measurements
+serverledge_service: installed
+etcd_service: installed

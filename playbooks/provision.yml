@@ -1,0 +1,27 @@
+---
+# Provision hosts: host tuning, Docker and runtime images on the nodes, etcd, fingerprint. Rare and idempotent.
+#   ansible-playbook [-i INVENTORY] playbooks/provision.yml
+
+- name: Docker on the nodes
+  hosts: nodes
+  become: true
+  vars:
+    docker_users: "{{ testbed_docker_users | default([ansible_user]) }}"
+    docker_install_compose_plugin: false
+  roles:
+    - geerlingguy.docker
+
+- name: Host tuning
+  hosts: all
+  roles:
+    - host_tuning
+
+- name: Etcd (service on the etcd group, binaries on the nodes)
+  hosts: etcd:nodes
+  roles:
+    - etcd
+
+- name: Fingerprint
+  hosts: all
+  roles:
+    - testbed_fingerprint

@@ -1,0 +1,9 @@
+---
+# Optional Prometheus + Pushgateway (Serverledge pushes its metrics to the gateway: metrics.enabled and
+# metrics.prometheus.pushgateway.host in serverledge_config).
+monitoring_dir: /opt/monitoring
+monitoring_prometheus_image: prom/prometheus:v3.5.0
+monitoring_pushgateway_image: prom/pushgateway:v1.11.1
+monitoring_prometheus_port: 9090
+monitoring_pushgateway_port: 9091
+monitoring_scrape_interval: 15s

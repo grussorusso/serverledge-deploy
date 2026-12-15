@@ -1,0 +1,4 @@
+---
+testbed_fingerprint_file: /etc/serverledge-testbed.json
+# Runtime images to record. Empty: those the serverledge role pinned on the host (/opt/serverledge/runtime-images.json).
+testbed_fingerprint_images: []

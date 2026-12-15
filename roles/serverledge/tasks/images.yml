@@ -1,0 +1,31 @@
+---
+- name: Record the pinned images (read by the fingerprint and by teardown)
+  ansible.builtin.copy:
+    content: "{{ serverledge_runtime_images | to_nice_json }}\n"
+    dest: "{{ serverledge_install_dir }}/runtime-images.json"
+    mode: "0644"
+  become: true
+
+- name: Pull runtime images by digest and tag them latest
+  ansible.builtin.shell: |
+    set -eu
+    id() { docker image inspect --format "$FMT" "$1" 2>/dev/null || true; }
+    if [ -n "$(id "$REF")" ] && [ "$(id "$REF")" = "$(id "$TAG")" ]; then
+      echo unchanged
+    else
+      docker pull -q "$REF" >/dev/null
+      docker tag "$REF" "$TAG"
+      echo changed
+    fi
+  args:
+    executable: /bin/bash
+  environment:
+    REF: "{{ item.name }}@{{ item.digest }}"
+    TAG: "{{ item.name }}:latest"
+    FMT: "{{ '{{.Id}}' }}"
+  loop: "{{ serverledge_runtime_images }}"
+  loop_control:
+    label: "{{ item.name }}"
+  register: serverledge_images
+  changed_when: serverledge_images.stdout == 'changed'
+  become: true

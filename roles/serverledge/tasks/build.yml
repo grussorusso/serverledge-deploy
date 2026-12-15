@@ -1,0 +1,24 @@
+---
+# Runs once, on the controller: build (or reuse) the binaries and read their description.
+- name: Build Serverledge on the controller
+  ansible.builtin.command:
+    argv:
+      - "{{ role_path }}/../../scripts/build-serverledge.sh"
+      - "{{ serverledge_repo }}"
+      - "{{ serverledge_ref }}"
+      - "{{ serverledge_build_cache }}"
+  register: serverledge_build_out
+  changed_when: (serverledge_build_out.stdout | from_json).built | bool
+  when: serverledge_prebuilt_dir | length == 0
+
+- name: Read the prebuilt description
+  ansible.builtin.set_fact:
+    serverledge_build: >-
+      {{ lookup('file', serverledge_prebuilt_dir ~ '/build.json') | from_json
+         | combine({'dir': serverledge_prebuilt_dir}) }}
+  when: serverledge_prebuilt_dir | length > 0
+
+- name: Read the build description
+  ansible.builtin.set_fact:
+    serverledge_build: "{{ serverledge_build_out.stdout | from_json }}"
+  when: serverledge_prebuilt_dir | length == 0

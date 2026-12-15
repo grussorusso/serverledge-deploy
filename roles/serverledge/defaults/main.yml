@@ -1,6 +1,40 @@
 ---
-app_dir: "{{ ansible_env.HOME }}/serverledge"
-conf_template: configuration.yml.j2
-pull_python: false
-pull_nodejs: false
-deploy_cli_only: false
+# Source, on the controller: a git URL or a local clone, and the ref to build (resolved to a commit, which is what
+# gets recorded). Binaries are built by scripts/build-serverledge.sh (static, cached by commit).
+serverledge_repo: https://github.com/serverledge-faas/serverledge.git
+serverledge_ref: ""
+serverledge_build_cache: "{{ lookup('env', 'HOME') }}/.cache/serverledge-deploy/serverledge"
+# Or a prebuilt directory holding serverledge, serverledge-cli, serverledge-lb and build.json (the script's
+# output layout); then repo and ref are not used.
+serverledge_prebuilt_dir: ""
+
+serverledge_install_dir: /opt/serverledge
+
+# etcd endpoint: the first host of the etcd group (its facts must be gathered), else this host.
+serverledge_etcd_address: >-
+  {{ hostvars[groups['etcd'][0]].ansible_facts.default_ipv4.address if groups.get('etcd') else '127.0.0.1' }}:2379
+
+# enabled: a running `serverledge` systemd service with serverledge_config. installed: binaries, images and no
+# service (an experiment runner starts a node per run with its own configuration).
+serverledge_service: enabled
+serverledge_user: root
+serverledge_config_dir: /etc/serverledge
+# The node's configuration (Serverledge keys, flat). Applies to the service only.
+serverledge_config:
+  api.port: 1323
+  etcd.address: "{{ serverledge_etcd_address }}"
+  container.pool.memory: "{{ (ansible_facts.memtotal_mb * 0.75) | int }}"
+  container.pool.cpus: "{{ ansible_facts.processor_vcpus }}"
+  scheduler.policy: default
+  scheduler.queue.capacity: 0
+  registry.area: ROME
+  metrics.enabled: false
+  tracing.enabled: false
+# Seconds systemd waits after SIGINT (Serverledge then removes its containers) before SIGKILL.
+serverledge_stop_timeout: 120
+
+# Runtime images, pulled by digest and tagged <name>:latest, the tag Serverledge uses. Serverledge pulls an image
+# only when it is missing, so the tag stays pinned.
+serverledge_runtime_images:
+  - name: grussorusso/serverledge-python314
+    digest: sha256:1c7e1b5fcf3214cb8df4a00d4b0d8800f323852a1c981d049c93f66c17f24a8c

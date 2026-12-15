@@ -1,0 +1,31 @@
+---
+- name: Install the fingerprint script
+  ansible.builtin.copy:
+    src: serverledge-testbed-facts
+    dest: /usr/local/sbin/serverledge-testbed-facts
+    mode: "0755"
+  become: true
+
+- name: Describe this checkout of serverledge-deploy
+  ansible.builtin.shell: |
+    set -eu
+    cd "{{ role_path }}/../.."
+    commit=$(git rev-parse HEAD)
+    if [ -n "$(git status --porcelain --untracked-files=no)" ]; then dirty=true; else dirty=false; fi
+    printf '{"repo": "serverledge-deploy", "commit": "%s", "dirty": %s}\n' "$commit" "$dirty"
+  args:
+    executable: /bin/bash
+  register: testbed_fingerprint_deploy
+  changed_when: false
+  delegate_to: localhost
+  run_once: true
+  become: false
+
+- name: Write the fingerprint
+  ansible.builtin.command:
+    argv: "{{ ['/usr/local/sbin/serverledge-testbed-facts', '--write', '--file', testbed_fingerprint_file,
+              '--deploy', testbed_fingerprint_deploy.stdout]
+              + (testbed_fingerprint_images | map('regex_replace', '^', '--image=') | list) }}"
+  register: testbed_fingerprint_write
+  changed_when: testbed_fingerprint_write.stdout == 'changed'
+  become: true

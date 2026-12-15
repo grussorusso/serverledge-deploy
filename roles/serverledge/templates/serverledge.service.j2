@@ -1,12 +1,21 @@
+# {{ ansible_managed }}
 [Unit]
-Description=Simple systemd service to run Serverledge.
+Description=Serverledge node ({{ serverledge_build.commit[:12] }})
+After=docker.service network-online.target
+Requires=docker.service
+Wants=network-online.target
 
 [Service]
 Type=simple
-WorkingDirectory={{ app_dir }}
-ExecStart={{ app_dir }}/serverledge {{ app_dir }}/conf.yml
-ExecStop=/bin/kill -TERM $MAINPID
-Nice=-10
+User={{ serverledge_user }}
+WorkingDirectory={{ serverledge_install_dir }}
+ExecStart={{ serverledge_install_dir }}/current/serverledge {{ serverledge_config_dir }}/serverledge.yaml
+# Serverledge removes its containers on SIGINT only.
+KillSignal=SIGINT
+KillMode=mixed
+TimeoutStopSec={{ serverledge_stop_timeout }}
+Restart=on-failure
+RestartSec=5s
 
 [Install]
 WantedBy=multi-user.target

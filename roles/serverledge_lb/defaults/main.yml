@@ -1,3 +1,8 @@
 ---
-app_dir: "{{ ansible_env.HOME }}/serverledge"
-conf_template: configuration.yml.j2
+# Optional Serverledge load balancer (cmd/lb). Uses the binaries the serverledge role installed on this host.
+# serverledge_etcd_address comes from the serverledge role, which must run on this host first.
+serverledge_lb_config:
+  api.port: 1323
+  etcd.address: "{{ serverledge_etcd_address }}"
+  registry.area: ROME
+serverledge_lb_stop_timeout: 30

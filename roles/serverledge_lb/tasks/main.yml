@@ -1,39 +1,35 @@
 ---
-- name: Create remote directory
-  ansible.builtin.file:
-    path: "{{ app_dir }}"
-    state: directory
-    mode: '0755'
+- name: Check for the binary
+  ansible.builtin.stat:
+    path: "{{ serverledge_install_dir | default('/opt/serverledge') }}/current/serverledge-lb"
+  register: serverledge_lb_bin
 
-- name: Copy serverledge binary
+- name: Require the serverledge role first
+  ansible.builtin.assert:
+    that: serverledge_lb_bin.stat.exists
+    fail_msg: run the serverledge role on this host first (it installs serverledge-lb)
+    quiet: true
+
+- name: Configuration
   ansible.builtin.copy:
-    src: "{{ serverledge_local_bin_dir }}/lb"
-    dest: "{{ app_dir }}/lb"
-    mode: '0755'
-  register: uploaded_binary
+    content: "{{ serverledge_lb_config | to_nice_yaml(indent=2) }}"
+    dest: "{{ serverledge_config_dir | default('/etc/serverledge') }}/serverledge-lb.yaml"
+    mode: "0644"
+  become: true
+  notify: Restart serverledge-lb
 
-- name: Install configuration file
+- name: Unit file
   ansible.builtin.template:
-    src: "{{ conf_template }}"
-    dest: "{{ app_dir }}/conflb.yml"
-    owner: root
-    group: root
-  become: yes
-  register: update_conf
+    src: serverledge-lb.service.j2
+    dest: /etc/systemd/system/serverledge-lb.service
+    mode: "0644"
+  become: true
+  notify: Restart serverledge-lb
 
-- name: Install systemd service
-  ansible.builtin.template:
-    src: serverledgelb.service.j2
-    dest: /etc/systemd/system/serverledgelb.service
-    owner: root
-    group: root
-  become: yes
-  register: changed_service
-
-- name: Start systemd service
-  ansible.builtin.systemd:
-    name: serverledgelb
-    state: restarted
-    daemon_reload: yes
-  become: yes
-  when: changed_service.changed or update_conf.changed or uploaded_binary.changed
+- name: Enable and start the load balancer
+  ansible.builtin.systemd_service:
+    name: serverledge-lb
+    enabled: true
+    state: started
+    daemon_reload: true
+  become: true

@@ -1,53 +1,140 @@
 ---
-- name: Create remote directory
+- name: Check the variables
+  ansible.builtin.assert:
+    that:
+      - serverledge_service in ['enabled', 'installed']
+      - (serverledge_ref | length > 0) or (serverledge_prebuilt_dir | length > 0)
+    fail_msg: >-
+      Set serverledge_ref (a commit, for measurements) or serverledge_prebuilt_dir;
+      serverledge_service must be enabled or installed.
+    quiet: true
+
+- name: Build
+  ansible.builtin.include_tasks: build.yml
+  args:
+    apply:
+      delegate_to: localhost
+      run_once: true
+      become: false
+
+- name: Binary directory for this commit
   ansible.builtin.file:
-    path: "{{ app_dir }}"
+    path: "{{ serverledge_install_dir }}/{{ serverledge_build.commit }}"
     state: directory
-    mode: '0755'
+    mode: "0755"
+  become: true
 
-- name: Copy serverledge-cli binary
+- name: Copy the binaries
   ansible.builtin.copy:
-    src: "{{ serverledge_local_bin_dir }}/serverledge-cli"
-    dest: "{{ app_dir }}/serverledge-cli"
-    mode: '0755'
+    src: "{{ serverledge_build.dir }}/{{ item }}"
+    dest: "{{ serverledge_install_dir }}/{{ serverledge_build.commit }}/{{ item }}"
+    mode: "0755"
+  loop: [serverledge, serverledge-cli, serverledge-lb]
+  become: true
+  notify: Restart serverledge
 
-- name: "Install core Serverledge service"
+- name: Hash the installed binaries
+  ansible.builtin.stat:
+    path: "{{ serverledge_install_dir }}/{{ serverledge_build.commit }}/{{ item }}"
+    checksum_algorithm: sha256
+  loop: [serverledge, serverledge-cli, serverledge-lb]
+  register: serverledge_installed
+
+- name: Check them against the build
+  ansible.builtin.assert:
+    that: item.stat.checksum == serverledge_build.sha256[item.item]
+    fail_msg: "{{ item.item }}: SHA-256 {{ item.stat.checksum }} differs from the build's"
+    quiet: true
+  loop: "{{ serverledge_installed.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+- name: Build description next to the binaries
+  ansible.builtin.copy:
+    content: |
+      {{ serverledge_build | dict2items | rejectattr('key', 'in', ['dir', 'built']) | items2dict | to_nice_json }}
+    dest: "{{ serverledge_install_dir }}/{{ serverledge_build.commit }}/build.json"
+    mode: "0644"
+  become: true
+
+- name: Point current at this commit
+  ansible.builtin.file:
+    src: "{{ serverledge_install_dir }}/{{ serverledge_build.commit }}"
+    dest: "{{ serverledge_install_dir }}/current"
+    state: link
+    force: true
+  become: true
+  notify: Restart serverledge
+
+- name: Link the binaries into /usr/local/bin
+  ansible.builtin.file:
+    src: "{{ serverledge_install_dir }}/current/{{ item }}"
+    dest: "/usr/local/bin/{{ item }}"
+    state: link
+    force: true
+  loop: [serverledge, serverledge-cli, serverledge-lb]
+  become: true
+
+- name: Runtime images
+  ansible.builtin.include_tasks: images.yml
+
+- name: Service
+  when: serverledge_service == 'enabled'
+  become: true
   block:
-    - name: Copy serverledge binary
+    - name: Configuration directory
+      ansible.builtin.file:
+        path: "{{ serverledge_config_dir }}"
+        state: directory
+        mode: "0755"
+
+    - name: Configuration
       ansible.builtin.copy:
-        src: "{{ serverledge_local_bin_dir }}/serverledge"
-        dest: "{{ app_dir }}/serverledge"
-        mode: '0755'
-      register: uploaded_binary
-    - name: Install configuration file
-      ansible.builtin.template:
-        src: "{{ conf_template }}"
-        dest: "{{ app_dir }}/conf.yml"
-        owner: root
-        group: root
-      become: yes
-      register: conf
-    - name: Install systemd service
+        content: "{{ serverledge_config | to_nice_yaml(indent=2) }}"
+        dest: "{{ serverledge_config_dir }}/serverledge.yaml"
+        mode: "0644"
+      notify: Restart serverledge
+
+    - name: Unit file
       ansible.builtin.template:
         src: serverledge.service.j2
         dest: /etc/systemd/system/serverledge.service
-        owner: root
-        group: root
-      become: yes
-      register: serverledge_service
+        mode: "0644"
+      notify: Restart serverledge
 
-    - name: Start systemd service
-      ansible.builtin.systemd:
+    - name: Enable and start Serverledge
+      ansible.builtin.systemd_service:
         name: serverledge
-        state: restarted
-        daemon_reload: yes
-      become: yes
+        enabled: true
+        state: started
+        daemon_reload: true
 
-    - name: Pull NodeJS image
-      ansible.builtin.command: docker pull grussorusso/serverledge-nodejs17ng
-      when: pull_nodejs
+- name: No service
+  when: serverledge_service == 'installed'
+  become: true
+  block:
+    - name: Check for the unit
+      ansible.builtin.stat:
+        path: /etc/systemd/system/serverledge.service
+      register: serverledge_unit
 
-    - name: Pull Python image
-      ansible.builtin.command: docker pull grussorusso/serverledge-python314
-      when: pull_python
-  when: not deploy_cli_only
+    - name: Stop and disable Serverledge (SIGINT, so it removes its containers)
+      ansible.builtin.systemd_service:
+        name: serverledge
+        enabled: false
+        state: stopped
+      when: serverledge_unit.stat.exists
+
+    - name: Remove the unit and the service configuration
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - /etc/systemd/system/serverledge.service
+        - "{{ serverledge_config_dir }}/serverledge.yaml"
+      when: serverledge_unit.stat.exists
+
+    - name: Reload systemd
+      ansible.builtin.systemd_service:
+        daemon_reload: true
+      when: serverledge_unit.stat.exists

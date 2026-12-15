@@ -1,0 +1,24 @@
+---
+# Re-read every host's live values and compare them with its fingerprint (/etc/serverledge-testbed.json).
+# Fails on any difference. Changes nothing.
+#   ansible-playbook [-i INVENTORY] playbooks/facts.yml
+
+- name: Check fingerprints
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: Compare live values with the fingerprint
+      ansible.builtin.command: /usr/local/sbin/serverledge-testbed-facts --check
+      register: facts_check
+      changed_when: false
+      failed_when: facts_check.rc not in [0, 3]
+      become: true
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ (facts_check.stdout | from_json).differences if facts_check.rc == 3 else 'fingerprint matches' }}"
+
+    - name: Fail on differences
+      ansible.builtin.fail:
+        msg: "{{ inventory_hostname }} differs from its fingerprint (see above); re-provision or investigate"
+      when: facts_check.rc == 3

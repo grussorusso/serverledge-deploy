@@ -1,0 +1,6 @@
+---
+# Everything: provision, then deploy.
+- name: Provision
+  ansible.builtin.import_playbook: provision.yml
+- name: Deploy
+  ansible.builtin.import_playbook: deploy.yml

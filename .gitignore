@@ -1,14 +1,16 @@
-TODO
-
+# Real inventories hold host addresses: keep them outside the repo (or in inventories/private/).
 *.ini
+inventories/private/
 local*vars.yml
-roles/geerlingguy.docker
 
+# Pinned dependencies (make deps) and caches.
+.galaxy/
+.ansible/
+roles/geerlingguy.docker
+__pycache__/
+.ipynb_checkpoints/
+
+# Leftovers of the removed Terraform and experiment code.
 *.terraform*
 terraform.tfstate*
-
-*output.txt
-results/
-results*csv
-responses*tar.gz
 serverledge-bin

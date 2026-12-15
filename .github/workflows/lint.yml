@@ -1,0 +1,24 @@
+---
+name: lint
+"on":
+  push:
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Tools
+        run: pip install "ansible-core>=2.18,<2.21" "ansible-lint>=25,<27" "yamllint>=1.35"
+      - name: Dependencies
+        run: make deps
+      - name: Syntax, yamllint, ansible-lint
+        run: make lint
+      - name: Scripts
+        run: |
+          bash -n scripts/*.sh
+          python3 -m py_compile roles/testbed_fingerprint/files/serverledge-testbed-facts

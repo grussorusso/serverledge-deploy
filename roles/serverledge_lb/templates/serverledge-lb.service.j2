@@ -1,0 +1,16 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Serverledge load balancer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart={{ serverledge_install_dir | default('/opt/serverledge') }}/current/serverledge-lb {{ serverledge_config_dir | default('/etc/serverledge') }}/serverledge-lb.yaml
+KillSignal=SIGINT
+TimeoutStopSec={{ serverledge_lb_stop_timeout }}
+Restart=on-failure
+RestartSec=5s
+
+[Install]
+WantedBy=multi-user.target

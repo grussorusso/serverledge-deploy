@@ -1,0 +1,57 @@
+---
+# Stop the services, remove Serverledge's containers, wipe etcd's data. Binaries, images and the fingerprint stay
+# (the hosts remain provisioned); a later provision/deploy restarts what is enabled.
+#   ansible-playbook [-i INVENTORY] playbooks/teardown.yml
+
+- name: Teardown
+  hosts: all
+  become: true
+  vars:
+    # Containers created from these images are Serverledge's (it labels none): the runtime images the serverledge
+    # role pinned, plus teardown_extra_container_images (custom runtimes).
+    teardown_container_images: >-
+      {{ (teardown_pinned.content | default('W10=') | b64decode | from_json | map(attribute='name') | list)
+         + (teardown_extra_container_images | default([])) }}
+  tasks:
+    - name: Read the pinned runtime images
+      ansible.builtin.slurp:
+        src: /opt/serverledge/runtime-images.json
+      register: teardown_pinned
+      failed_when: false
+
+    - name: Find units
+      ansible.builtin.service_facts:
+
+    - name: Stop Serverledge and its load balancer (on SIGINT Serverledge removes its containers)
+      ansible.builtin.systemd_service:
+        name: "{{ item }}"
+        state: stopped
+      loop: [serverledge, serverledge-lb]
+      when: (item ~ '.service') in ansible_facts.services
+
+    - name: Remove leftover Serverledge containers
+      ansible.builtin.shell: |
+        set -euo pipefail
+        command -v docker >/dev/null || exit 0
+        ids=$(docker ps -a --format '{{ '{{' }}.ID{{ '}}' }} {{ '{{' }}.Image{{ '}}' }}' |
+              awk -v imgs="{{ teardown_container_images | join(' ') }}" '
+                BEGIN { n = split(imgs, a, " "); for (i = 1; i <= n; i++) keep[a[i]] = 1 }
+                { img = $2; sub(/:[^:\/]*$/, "", img); if (img in keep) print $1 }')
+        [ -z "$ids" ] && { echo none; exit 0; }
+        docker rm -f $ids >/dev/null
+        echo removed $ids
+      args:
+        executable: /bin/bash
+      register: teardown_containers
+      changed_when: teardown_containers.stdout != 'none'
+
+    - name: Stop etcd
+      ansible.builtin.systemd_service:
+        name: etcd
+        state: stopped
+      when: "'etcd.service' in ansible_facts.services"
+
+    - name: Wipe etcd's data
+      ansible.builtin.file:
+        path: "{{ etcd_data_dir | default('/var/lib/etcd') }}"
+        state: absent

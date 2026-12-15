@@ -1,0 +1,27 @@
+---
+# Deploy Serverledge (pinned commit) on the nodes; optional load balancer and monitoring. Run after provision.yml.
+#   ansible-playbook [-i INVENTORY] playbooks/deploy.yml
+
+- name: Gather facts of the etcd hosts (their address goes into the Serverledge configuration)
+  hosts: etcd
+  gather_facts: true
+
+- name: Serverledge
+  hosts: nodes:lb
+  roles:
+    - serverledge
+
+- name: Load balancer
+  hosts: lb
+  roles:
+    - serverledge_lb
+
+- name: Monitoring
+  hosts: monitoring
+  roles:
+    - monitoring
+
+- name: Fingerprint
+  hosts: all
+  roles:
+    - testbed_fingerprint

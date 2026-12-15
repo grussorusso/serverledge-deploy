@@ -1,26 +1,25 @@
+# {{ ansible_managed }}
 [Unit]
-Description=etcd
-Documentation=https://github.com/coreos/etcd
-Conflicts=etcd.service
-Conflicts=etcd2.service
+Description=etcd {{ etcd_version }}
+Documentation=https://etcd.io/docs/
+After=network-online.target
+Wants=network-online.target
 
 [Service]
 Type=notify
-Restart=always
+ExecStart={{ etcd_install_dir }}/etcd-v{{ etcd_version }}-linux-amd64/etcd \
+  --name {{ etcd_name }} \
+  --data-dir {{ etcd_data_dir }} \
+  --max-request-bytes {{ etcd_max_request_bytes }} \
+  --listen-client-urls http://{{ etcd_listen_address }}:{{ etcd_client_port }} \
+  --advertise-client-urls http://{{ etcd_advertise_address }}:{{ etcd_client_port }} \
+  --listen-peer-urls http://{{ etcd_listen_address }}:{{ etcd_peer_port }} \
+  --initial-advertise-peer-urls http://{{ etcd_advertise_address }}:{{ etcd_peer_port }} \
+  --initial-cluster {{ etcd_name }}=http://{{ etcd_advertise_address }}:{{ etcd_peer_port }} \
+  --initial-cluster-state new
+Restart=on-failure
 RestartSec=5s
 LimitNOFILE=40000
-TimeoutStartSec=0
-
-ExecStart={{ etcd_dir }}/etcd-{{ etcd_version }}-linux-amd64/etcd --name s1 \
-  --data-dir /tmp/etcd/s1 \
-  --max-request-bytes 3572864 \
-  --listen-client-urls http://0.0.0.0:2379 \
-  --advertise-client-urls http://0.0.0.0:2379 \
-  --listen-peer-urls http://0.0.0.0:2380 \
-  --initial-advertise-peer-urls http://0.0.0.0:2380 \
-  --initial-cluster s1=http://0.0.0.0:2380 \
-  --initial-cluster-token tkn \
-  --initial-cluster-state new
 
 [Install]
 WantedBy=multi-user.target

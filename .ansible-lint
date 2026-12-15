@@ -1,0 +1,11 @@
+---
+profile: production
+exclude_paths:
+  - .galaxy/
+  - .ansible/
+  - .github/
+  - .ipynb_checkpoints/
+  - roles/geerlingguy.docker/
+# Roles of this repository only; their variables carry the role name as prefix.
+skip_list:
+  - var-naming[no-role-prefix]  # shared names (serverledge_*, testbed_*) are used across roles on purpose

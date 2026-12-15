@@ -1,0 +1,11 @@
+---
+# Installed into .galaxy/ by `make deps` (ansible.cfg points there). Bump deliberately.
+roles:
+  - name: geerlingguy.docker
+    src: https://github.com/geerlingguy/ansible-role-docker
+    version: 8.0.1
+collections:
+  - name: community.docker
+    version: 5.4.2
+  - name: ansible.posix
+    version: 2.2.2

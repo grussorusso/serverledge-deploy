@@ -1,0 +1,72 @@
+---
+- name: Check for cpufreq
+  ansible.builtin.stat:
+    path: /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor
+  register: host_tuning_cpufreq
+
+- name: CPU governor
+  when: (host_tuning_cpu_governor | default('', true) | length > 0) and host_tuning_cpufreq.stat.exists
+  become: true
+  block:
+    - name: Install the governor unit
+      ansible.builtin.template:
+        src: cpu-governor.service.j2
+        dest: /etc/systemd/system/cpu-governor.service
+        mode: "0644"
+      notify: Restart cpu-governor
+
+    - name: Enable the governor unit
+      ansible.builtin.systemd_service:
+        name: cpu-governor
+        enabled: true
+        state: started
+        daemon_reload: true
+
+- name: Swap off
+  when: host_tuning_swap_off | bool
+  become: true
+  block:
+    - name: Comment out swap entries in fstab
+      ansible.builtin.replace:
+        path: /etc/fstab
+        regexp: '^([^#\s]+\s+\S+\s+swap\s.*)$'
+        replace: '# \1'
+
+    - name: Check for active swap
+      ansible.builtin.command: swapon --noheadings --show=NAME
+      register: host_tuning_swaps
+      changed_when: false
+
+    - name: Turn swap off
+      ansible.builtin.command: swapoff -a
+      when: host_tuning_swaps.stdout | trim | length > 0
+      changed_when: true
+
+- name: Time synchronization with chrony
+  when: host_tuning_time_sync == 'chrony'
+  become: true
+  block:
+    - name: Install chrony
+      ansible.builtin.package:
+        name: chrony
+        state: present
+
+    - name: Enable chrony
+      ansible.builtin.systemd_service:
+        name: chrony
+        enabled: true
+        state: started
+
+- name: Check for Docker
+  ansible.builtin.stat:
+    path: /etc/docker
+  register: host_tuning_docker
+
+- name: Docker daemon options
+  when: (host_tuning_docker_daemon | default({}, true) | length > 0) and host_tuning_docker.stat.exists
+  ansible.builtin.copy:
+    content: "{{ host_tuning_docker_daemon | to_nice_json }}\n"
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+  become: true
+  notify: Restart docker

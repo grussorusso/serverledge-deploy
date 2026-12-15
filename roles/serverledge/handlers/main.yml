@@ -1,0 +1,8 @@
+---
+- name: Restart serverledge
+  ansible.builtin.systemd_service:
+    name: serverledge
+    state: restarted
+    daemon_reload: true
+  become: true
+  when: serverledge_service == 'enabled'

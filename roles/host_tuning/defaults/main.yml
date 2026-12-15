@@ -1,0 +1,15 @@
+---
+# Every setting can be turned off with null/false. Defaults suit a measurement host.
+
+# cpufreq governor for all CPUs, applied now and at every boot. Ignored where cpufreq is absent (most VMs).
+host_tuning_cpu_governor: performance
+# Turn swap off (now and in /etc/fstab): a node that swaps measures the disk, not the platform.
+host_tuning_swap_off: true
+# Time synchronization: chrony (installed and enabled) or null (left alone). Client and server timestamps of a
+# run are compared, so the clocks must agree.
+host_tuning_time_sync: chrony
+# Docker daemon options (/etc/docker/daemon.json) on hosts with Docker; {} leaves the file alone.
+host_tuning_docker_daemon:
+  log-driver: local
+  log-opts:
+    max-size: 10m
