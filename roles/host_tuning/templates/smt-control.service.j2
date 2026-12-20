@@ -1,0 +1,13 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Set SMT {{ host_tuning_smt_value }} (off: one CPU per core)
+After=sysinit.target
+Before=docker.service containerd.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'echo {{ host_tuning_smt_value }} > /sys/devices/system/cpu/smt/control'
+
+[Install]
+WantedBy=multi-user.target

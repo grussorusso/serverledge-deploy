@@ -22,6 +22,56 @@
         state: started
         daemon_reload: true
 
+- name: SMT
+  when: host_tuning_smt is not none
+  become: true
+  vars:
+    host_tuning_smt_value: >-
+      {{ (host_tuning_smt | ternary('on', 'off')) if host_tuning_smt is boolean else host_tuning_smt }}
+  block:
+    - name: Check the SMT setting
+      ansible.builtin.assert:
+        that: host_tuning_smt_value in ['on', 'off']
+        fail_msg: "host_tuning_smt must be on, off or null, not {{ host_tuning_smt }}"
+        quiet: true
+
+    - name: Read the kernel's SMT switch
+      ansible.builtin.slurp:
+        src: /sys/devices/system/cpu/smt/control
+      register: host_tuning_smt_control
+
+    - name: Check that SMT can be switched here
+      ansible.builtin.assert:
+        that: (host_tuning_smt_control.content | b64decode | trim) in ['on', 'off']
+        fail_msg: >-
+          the kernel's SMT switch reads '{{ host_tuning_smt_control.content | b64decode | trim }}'
+          (notsupported, notimplemented or forceoff): it cannot be set to {{ host_tuning_smt_value }}
+        quiet: true
+
+    - name: Install the SMT unit
+      ansible.builtin.template:
+        src: smt-control.service.j2
+        dest: /etc/systemd/system/smt-control.service
+        mode: "0644"
+
+    - name: Enable the SMT unit
+      ansible.builtin.systemd_service:
+        name: smt-control
+        enabled: true
+        daemon_reload: true
+
+    # Set it directly too: the unit is a oneshot and would not run again for a changed value or a host
+    # switched by hand.
+    - name: Set SMT {{ host_tuning_smt_value }}
+      ansible.builtin.shell: |
+        set -eu
+        f=/sys/devices/system/cpu/smt/control
+        if [ "$(cat $f)" = "{{ host_tuning_smt_value }}" ]; then echo unchanged; exit 0; fi
+        echo {{ host_tuning_smt_value }} > $f
+        echo changed
+      register: host_tuning_smt_set
+      changed_when: host_tuning_smt_set.stdout == 'changed'
+
 - name: Swap off
   when: host_tuning_swap_off | bool
   become: true

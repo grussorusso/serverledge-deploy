@@ -80,6 +80,7 @@ elsewhere.
 | `etcd_version` | 3.5.16 | Needs an entry in `etcd_sha256`: downloads are checksummed |
 | `etcd_max_request_bytes` | 10 MiB | Function code is stored in etcd |
 | `host_tuning_cpu_governor` | `performance` | Applied at boot where cpufreq exists |
+| `host_tuning_smt` | `null` (left alone) | `"on"` or `"off"` (quoted): the kernel's SMT switch, now and at every boot before Docker. `"off"` takes every core's sibling threads offline (one CPU per core); in a VM, the guest's view of its topology. See [CPU profiles](#cpu-profiles) |
 | `host_tuning_swap_off` | `true` | |
 | `host_tuning_time_sync` | `chrony` | Client and server timestamps are compared |
 | `host_tuning_auto_updates_off` | `true` | Debian/Ubuntu: apt periodic updates and upgrades off, apt-daily timers disabled |
@@ -91,6 +92,22 @@ Serverledge binaries are static (`CGO_ENABLED=0`), so they run whatever the host
 `~/.cache/serverledge-deploy/serverledge/<commit>/` and installed in `/opt/serverledge/<commit>/`, with
 `/opt/serverledge/current` and `/usr/local/bin` links.
 
+## CPU profiles
+
+With `host_tuning_smt` a node runs in one of two profiles: SMT on (every hardware thread is a CPU) or off (one
+CPU per core, the siblings offline). Function containers interfere much more when they share a core, so
+measurements on the two are not comparable. To switch a node, set the variable for it in the inventory and
+provision again; no reboot is needed:
+
+```
+# inventory: nodes: vars: host_tuning_smt: "off"
+make provision INVENTORY=~/testbed.yml ANSIBLE_ARGS="--limit nodes"
+```
+
+Serverledge's `container.pool.cpus` defaults to the number of CPUs online when Serverledge starts, so a node
+started after the switch sees the new count. The fingerprint records the switch (`smt`) and the topology, so a
+host that changes profile no longer matches its file until it is provisioned again.
+
 ## Fingerprint
 
 `/usr/local/sbin/serverledge-testbed-facts` (Python, standard library only) prints the live values.
@@ -99,12 +116,12 @@ difference. The file:
 
 ```json
 {
- "schema": 2,
+ "schema": 3,
  "host": "edge1",
  "deploy": {"repo": "serverledge-deploy", "commit": "…", "dirty": false},
  "live": {
   "os": "Ubuntu 24.04.5 LTS", "kernel": "6.8.0-155-generic", "virtualization": "kvm", "cpu_model": "…", "cpus": 4,
-  "cpu_topology": {"sockets": 1, "cores": 2, "threads_per_core": 2, "siblings": ["0-1", "2-3"]},
+  "cpu_topology": {"sockets": 1, "cores": 2, "threads_per_core": 2, "siblings": ["0-1", "2-3"]}, "smt": "on",
   "mem_total_gib": 4, "swap_total_gib": 0, "cpu_governor": null, "cpu_epp": null, "clocksource": "kvm-clock",
   "docker": "29.10.2", "docker_daemon": {"log-driver": "local", "log-opts": {"max-size": "10m"}},
   "etcd": "3.5.16",

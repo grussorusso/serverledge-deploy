@@ -22,7 +22,7 @@ import subprocess
 import sys
 
 PATH = "/etc/serverledge-testbed.json"
-SCHEMA = 2  # 2: cpu_topology; memory in whole GiB (MemTotal drifts by a few kB between boots)
+SCHEMA = 3  # 2: cpu_topology; memory in whole GiB (MemTotal drifts by a few kB between boots); 3: smt
 SERVERLEDGE_DIR = "/opt/serverledge/current"
 BINARIES = ("serverledge", "serverledge-cli", "serverledge-lb")
 IMAGES = "/opt/serverledge/runtime-images.json"  # written by the serverledge role
@@ -135,6 +135,8 @@ def live(images: list[str]) -> dict:
         "cpu_model": cpu.get("model name"),
         "cpus": os.cpu_count(),
         "cpu_topology": _cpu_topology(),
+        # The kernel's SMT switch: on, off (sibling threads offline), notsupported, ...; null if absent.
+        "smt": _read("/sys/devices/system/cpu/smt/control"),
         "mem_total_gib": _gib(mem.get("MemTotal", "0 kB")),
         "swap_total_gib": _gib(mem.get("SwapTotal", "0 kB")),
         "cpu_governor": _sysfs_set("/sys/devices/system/cpu/cpu*/cpufreq/scaling_governor"),

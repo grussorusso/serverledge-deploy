@@ -3,6 +3,11 @@
 
 # cpufreq governor for all CPUs, applied now and at every boot. Ignored where cpufreq is absent (most VMs).
 host_tuning_cpu_governor: performance
+# Simultaneous multithreading, through the kernel's switch (/sys/devices/system/cpu/smt/control): "on", "off"
+# (one CPU per core: the sibling threads go offline) or null (left alone). Applied now and at every boot, before
+# Docker. In a VM it acts on the guest topology the hypervisor exposes. Quote the value: YAML reads a bare on/off
+# as a boolean (true/false are accepted and mean on/off). The fingerprint records the switch.
+host_tuning_smt: null
 # Turn swap off (now and in /etc/fstab): a node that swaps measures the disk, not the platform.
 host_tuning_swap_off: true
 # Time synchronization: chrony (installed and enabled) or null (left alone). Client and server timestamps of a
