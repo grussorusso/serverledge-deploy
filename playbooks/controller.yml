@@ -2,7 +2,8 @@
 # Experiment controllers (optional group `controller`): a host that runs an experiment runner and reaches the
 # other hosts over SSH. Each controller gets its own key, authorized on every host of the inventory (itself
 # included), and every host's ED25519 key in its known_hosts under the host's `ansible_host` address and port 22,
-# so the runner needs no trust-on-first-use. Does nothing without a `controller` group.
+# so the runner needs no trust-on-first-use. Does nothing without a `controller` group. Under --limit, only the
+# hosts in the limit are handled, and only with the controllers in it.
 #   ansible-playbook [-i INVENTORY] playbooks/controller.yml
 
 - name: Controller key
@@ -33,6 +34,8 @@
         user: "{{ ansible_facts.user_id }}"
         key: "{{ hostvars[item].controller_pubkey.content | b64decode | trim }}"
       loop: "{{ groups.get('controller', []) }}"
+      # Under a --limit that leaves a controller out, its key was not read: nothing to authorize.
+      when: hostvars[item].controller_pubkey.content is defined
 
     - name: Read the host key
       ansible.builtin.slurp:
@@ -51,3 +54,4 @@
           {{ hostvars[item].ansible_host | default(item) }}
           {{ (hostvars[item].controller_hostkey.content | b64decode).split()[:2] | join(' ') }}
       loop: "{{ groups['all'] }}"
+      when: hostvars[item].controller_hostkey.content is defined  # hosts outside a --limit: keys not read
