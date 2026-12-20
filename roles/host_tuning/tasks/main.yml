@@ -62,7 +62,7 @@
 
     # Set it directly too: the unit is a oneshot and would not run again for a changed value or a host
     # switched by hand.
-    - name: Set SMT {{ host_tuning_smt_value }}
+    - name: Set the SMT switch
       ansible.builtin.shell: |
         set -eu
         f=/sys/devices/system/cpu/smt/control
